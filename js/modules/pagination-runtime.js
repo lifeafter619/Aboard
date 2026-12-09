@@ -16,7 +16,11 @@ const SHARED_IMAGE_PREFIX = 'shared:';
 const SHARED_IMAGE_INLINE_MIN_LENGTH = 2048;
 
 function getSharedImageSignature(value) {
-    return `${value.length}:${value.slice(0, 64)}:${value.slice(-64)}`;
+    let hash = 2166136261;
+    for (let index = 0; index < value.length; index++) {
+        hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+    }
+    return `${value.length}:${(hash >>> 0).toString(16)}`;
 }
 
 function resolveSharedBackgroundImage(board, value) {
@@ -41,7 +45,15 @@ function shareBackgroundImagePayload(board, value) {
     const pool = board.sharedPageBackgroundImages instanceof Map
         ? board.sharedPageBackgroundImages
         : (board.sharedPageBackgroundImages = new Map());
-    const signature = getSharedImageSignature(value);
+    // Reuse identical images, including entries saved with the old edge-based keys.
+    for (const [key, payload] of pool) {
+        if (payload === value) return SHARED_IMAGE_PREFIX + key;
+    }
+    const base = getSharedImageSignature(value);
+    let signature = base;
+    for (let suffix = 1; pool.has(signature); suffix++) {
+        signature = `${base}:${suffix}`;
+    }
     pool.set(signature, value);
     return SHARED_IMAGE_PREFIX + signature;
 }
@@ -544,7 +556,6 @@ function shiftPageIndexedStateAfterInsertion(insertedPageNumber) {
         };
 
         shiftRecordMap(this.pageBackgrounds);
-        persistPageBackgrounds.call(this);
         this.teachingToolsManager?.shiftPageToolStatesAfterInsertion?.(insertedPageNumber);
         shiftRecordMap(this.pageScenes);
 
@@ -629,6 +640,7 @@ function duplicatePage(pageNumber) {
         if (clonedBackground !== undefined) {
             this.pageBackgrounds[target] = clonedBackground;
         }
+        persistPageBackgrounds.call(this);
         if (clonedScene) {
             this.pageScenes[String(target)] = clonedScene;
         }
@@ -702,63 +714,13 @@ function prevPage() {
 }
 
 function nextPage() {
-        // Save current page and background
-        saveCurrentPageSnapshot.call(this);
-        
-        // Go to next page (create new if needed)
-        this.currentPage++;
-        if (this.currentPage > this.pages.length) {
-            if (this.pages.length >= MAX_PAGES) {
-                console.warn(`Cannot add page: maximum of ${MAX_PAGES} pages reached.`);
-                this.currentPage = this.pages.length;
-                this.updatePaginationUI();
-                return;
-            }
-            clearCanvasPixels.call(this);
-            this.pages.push(null);
-            snapshotInheritedBackgroundForNewPage.call(this, this.currentPage);
-            this.restorePageScene?.(this.currentPage);
-            this.teachingToolsManager?.restorePageState?.(this.currentPage);
-            this.historyManager.reset?.();
-            this.historyManager.saveState();
-            touchPageSnapshot.call(this, this.currentPage);
-            enforcePageBitmapMemoryBudget.call(this);
-        } else {
-            this.loadPage(this.currentPage);
-        }
-        this.updatePaginationUI();
-    
-}
-
-function nextOrAddPage() {
-        // Save current page and background
-        saveCurrentPageSnapshot.call(this);
-        
-        // Check if we're on the last page
         if (this.currentPage >= this.pages.length) {
-            if (this.pages.length >= MAX_PAGES) {
-                console.warn(`Cannot add page: maximum of ${MAX_PAGES} pages reached.`);
-                this.updatePaginationUI();
-                return;
-            }
-            // Add new page
-            this.pages.push(null);
-            this.currentPage = this.pages.length;
-            clearCanvasPixels.call(this);
-            snapshotInheritedBackgroundForNewPage.call(this, this.currentPage);
-            this.restorePageScene?.(this.currentPage);
-            this.teachingToolsManager?.restorePageState?.(this.currentPage);
-            this.historyManager.reset?.();
-            this.historyManager.saveState();
-            touchPageSnapshot.call(this, this.currentPage);
-            enforcePageBitmapMemoryBudget.call(this);
-        } else {
-            // Go to next page
-            this.currentPage++;
-            this.loadPage(this.currentPage);
+            return addPage.call(this);
         }
+        saveCurrentPageSnapshot.call(this);
+        this.currentPage++;
+        this.loadPage(this.currentPage);
         this.updatePaginationUI();
-    
 }
 
 function goToPage(pageNumber, options = {}) {
@@ -994,12 +956,16 @@ function updatePaginationUI() {
         if (pageTotal) {
             pageTotal.textContent = `/ ${this.pages.length}`;
         }
+        const classroomAddBtn = document.getElementById('classroom-add-page-action');
+        if (classroomAddBtn) {
+            classroomAddBtn.disabled = this.pages.length >= MAX_PAGES;
+        }
         if (!prevBtn || !nextOrAddBtn) {
             return;
         }
         
         prevBtn.disabled = this.currentPage <= 1;
-        nextOrAddBtn.disabled = false;
+        nextOrAddBtn.disabled = this.currentPage >= this.pages.length && this.pages.length >= MAX_PAGES;
 
         // Deleting the only page would leave nothing to draw on.
         const deletePageBtn = document.getElementById('delete-page-btn');
@@ -1057,7 +1023,7 @@ window.AboardPaginationRuntime = {
         return nextPage.call(board);
     },
     nextOrAddPage(board) {
-        return nextOrAddPage.call(board);
+        return nextPage.call(board);
     },
     deletePage(board, pageNumber) {
         return deletePage.call(board, pageNumber);

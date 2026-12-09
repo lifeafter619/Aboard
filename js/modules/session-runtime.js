@@ -644,15 +644,22 @@ async function restoreSession() {
                 }
                 // Rebuild the shared image pool backing compact page-background
                 // references before any page loads (see pagination-runtime.js).
-                if (settings.sharedPageBackgroundImages && typeof settings.sharedPageBackgroundImages === 'object') {
+                const syncPool = shouldMergeSyncSnapshot && syncSnapshot.sharedPageBackgroundImages;
+                for (const storedPool of [settings.sharedPageBackgroundImages, syncPool]) {
+                    if (!storedPool || typeof storedPool !== 'object' || Array.isArray(storedPool)) continue;
                     const pool = this.sharedPageBackgroundImages instanceof Map
                         ? this.sharedPageBackgroundImages
                         : new Map();
-                    Object.entries(settings.sharedPageBackgroundImages).forEach(([signature, dataUrl]) => {
+                    // Follow page references: sync pools also carry metadata for omitted images.
+                    for (const background of Object.values(this.pageBackgrounds || {})) {
+                        const reference = background?.backgroundImageData;
+                        if (typeof reference !== 'string' || !reference.startsWith('shared:')) continue;
+                        const signature = reference.slice('shared:'.length);
+                        const dataUrl = storedPool[signature];
                         if (typeof dataUrl === 'string' && dataUrl) {
                             pool.set(signature, dataUrl);
                         }
-                    });
+                    }
                     this.sharedPageBackgroundImages = pool;
                 }
                 if (settings.backgroundColor) this.backgroundManager.backgroundColor = settings.backgroundColor;
@@ -727,8 +734,6 @@ async function restoreSession() {
                 } else {
                     delete serializedPageScenes[syncScenePageNumber];
                 }
-            } else if (syncSnapshot?.currentPageScene && Object.keys(serializedPageScenes).length === 0) {
-                serializedPageScenes[syncScenePageNumber] = syncSnapshot.currentPageScene;
             }
             if (syncSnapshotPageCount > 0) {
                 serializedPageScenes = trimPageIndexedState(serializedPageScenes, syncSnapshotPageCount);

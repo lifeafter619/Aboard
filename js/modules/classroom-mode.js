@@ -499,7 +499,7 @@ class ClassroomModeManager {
         }
         this.setActionsOpen(shouldOpen);
         if (shouldOpen) {
-            this.actionButtons[0]?.focus?.({ preventScroll: true });
+            this.actionButtons.find((button) => !button.disabled)?.focus?.({ preventScroll: true });
         }
     }
 

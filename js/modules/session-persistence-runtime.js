@@ -354,9 +354,6 @@ async function encodePageSnapshots(pageSnapshots, concurrency = 2) {
 
 function buildSyncSnapshot() {
         try {
-            if (this.currentPage > 0 && this.currentPage <= this.pages.length) {
-                this.pages[this.currentPage - 1] = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
-            }
             this.savePageBackground(this.currentPage);
             this.saveCurrentPageScene?.(this.currentPage);
             // Capture the current page's live tools into the page map first:
@@ -483,6 +480,9 @@ async function saveSession() {
         this.sessionSaveRequestId = saveRequestId;
         try {
             saveSessionSnapshotSync.call(this);
+            if (this.currentPage > 0 && this.currentPage <= this.pages.length) {
+                this.pages[this.currentPage - 1] = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
+            }
             this.saveCurrentPageScene?.(this.currentPage);
             // Same capture as buildSyncSnapshot: the persistent record must
             // carry the live tools even when the sync snapshot write failed.

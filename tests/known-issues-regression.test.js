@@ -545,8 +545,9 @@ function testRenderQualityCancelsStaleTimerAndDefersDuringDrawing() {
   assert.equal(board.canvas.width, 100, 'deferring render quality must not reset the drawing canvas');
 }
 
-function testSyncSnapshotOmitsLargeLocalStorageFields() {
+async function testSyncSnapshotOmitsLargeLocalStorageFields() {
   const writes = [];
+  let canvasReads = 0;
   const runtime = loadSessionPersistenceRuntime({
     localStorageRecorder: {
       setItem(key, value) {
@@ -569,6 +570,7 @@ function testSyncSnapshotOmitsLargeLocalStorageFields() {
     },
     ctx: {
       getImageData() {
+        canvasReads++;
         return makeImageData(1, 1);
       }
     },
@@ -601,6 +603,7 @@ function testSyncSnapshotOmitsLargeLocalStorageFields() {
       coordinateOriginY: 0,
       getCoordinateOverlayState() { return { points: [] }; },
       imageSize: 1,
+      imageTransform: {},
       backgroundImageData: bigDataUrl,
       backgroundOutsideLayerOrder: 1
     },
@@ -615,6 +618,12 @@ function testSyncSnapshotOmitsLargeLocalStorageFields() {
   assert.equal(snapshot.settings.backgroundImageData, null, 'oversize background image data should be reduced to metadata/null');
   assert.equal(snapshot.currentPageScene.stampedImages[0].imageSrc, null, 'stamped image data URLs should be omitted from sync snapshot');
   assert.ok(writes[0][1].length < 2 * 1024 * 1024, 'sync snapshot JSON should stay under the localStorage safety budget');
+  assert.equal(canvasReads, 0, 'a metadata-only snapshot should not copy the entire canvas');
+  let persistedPage;
+  board.storageManager = { async saveSession(data) { persistedPage = data.pages[0]; return true; } };
+  assert.equal(await runtime.saveSession(board), true);
+  assert.equal(canvasReads, 1, 'a full save must capture the latest pixels exactly once');
+  assert.ok(persistedPage && persistedPage === board.pages[0], 'the full save must encode the fresh snapshot');
 }
 
 function testPastingSelectionSwitchesToSelectTool() {
@@ -1237,7 +1246,7 @@ async function main() {
   testSceneStateBytesCountTowardHistoryMemoryCap();
   testTextSelectionBoundsMeasureWithQuotedCustomFontFamily();
   testRenderQualityCancelsStaleTimerAndDefersDuringDrawing();
-  testSyncSnapshotOmitsLargeLocalStorageFields();
+  await testSyncSnapshotOmitsLargeLocalStorageFields();
   testPastingSelectionSwitchesToSelectTool();
   testTextSelectionFlipIsNoOpAndCssHidesInvalidHandles();
   testSceneOnlyHistoryRestoreRedrawsCanvas();

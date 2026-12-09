@@ -107,15 +107,16 @@ function createBoardStub() {
   return board;
 }
 
-function loadPaginationRuntime() {
-  const paginationWindow = loadModule('js/modules/pagination-runtime.js');
+function loadPaginationRuntime(localStorage = createStorageStub()) {
+  const paginationWindow = loadModule('js/modules/pagination-runtime.js', { localStorage });
   // The scene capture for the copy goes through the page-scene runtime when
   // present; tests drive it with a stubbed fresh capture.
   return paginationWindow.AboardPaginationRuntime;
 }
 
 function testDuplicateCurrentPageShiftsStateUp() {
-  const runtime = loadPaginationRuntime();
+  const storage = createStorageStub();
+  const runtime = loadPaginationRuntime(storage);
   assert.equal(typeof runtime.duplicatePage, 'function',
     'AboardPaginationRuntime must expose duplicatePage');
 
@@ -142,6 +143,8 @@ function testDuplicateCurrentPageShiftsStateUp() {
   assert.notEqual(board.pageBackgrounds['3'], board.pageBackgrounds['2'],
     'the copied background entry must not alias the source entry');
   assert.equal(board.pageBackgrounds['4'].backgroundColor, '#00ff00', 'page 3 background must become page 4');
+  assert.deepEqual(JSON.parse(storage.getItem('pageBackgrounds')), board.pageBackgrounds,
+    'the persisted background map must include the new copy immediately');
 
   assert.equal(board.pageScenes['2'].strokes[0], 's2', 'source scene stays in place');
   assert.notEqual(board.pageScenes['3'], board.pageScenes['2'],

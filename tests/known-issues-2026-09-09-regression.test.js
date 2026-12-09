@@ -5,7 +5,8 @@ const vm = require('node:vm');
 
 const REPO_ROOT = path.join(__dirname, '..');
 const BIG_DATA_URL = `data:image/png;base64,${'A'.repeat(8192)}`;
-const SECOND_DATA_URL = `data:image/png;base64,${'B'.repeat(4096)}`;
+// Same length and edges as the first payload, with different data in the middle.
+const SECOND_DATA_URL = BIG_DATA_URL.slice(0, 4096) + 'B' + BIG_DATA_URL.slice(4097);
 
 function readSource(relativePath) {
   return fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
@@ -150,6 +151,12 @@ async function testImportedPageBackgroundsGoThroughSharedPool() {
 
   const persistedPages = localStorage.getItem('pageBackgrounds');
   const persistedPool = localStorage.getItem('sharedPageBackgroundImages');
+  const restoredBoard = { sharedPageBackgroundImages: new Map(Object.entries(JSON.parse(persistedPool))) };
+  const pageEntries = JSON.parse(persistedPages);
+  for (const [page, expected] of [[1, BIG_DATA_URL], [2, BIG_DATA_URL], [3, SECOND_DATA_URL]]) {
+    const reference = pageEntries[page].backgroundImageData;
+    assert.equal(sandbox.window.AboardPaginationRuntime.resolveSharedBackgroundImage(restoredBoard, reference), expected);
+  }
   assert.ok(persistedPages.includes('shared:'), 'persisted page entries use compact references');
   assert.ok(!persistedPages.includes(BIG_DATA_URL), 'persisted page entries must not embed the payload');
   assert.ok(persistedPool.includes(BIG_DATA_URL), 'the pool persists the payload');

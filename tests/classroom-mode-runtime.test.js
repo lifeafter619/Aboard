@@ -392,6 +392,10 @@ function testEnterExitAndPaginationBehavior() {
   assert.equal(elements['classroom-actions-btn'].focusCount, 1,
     'closing classroom tools should restore focus to the trigger');
 
+  elements['classroom-add-page-action'].disabled = true;
+  elements['classroom-actions-btn'].click();
+  assert.equal(elements['classroom-timer-action'].focusCount, 1, 'opening the menu at the page cap must focus the first available action');
+
   const featureClicks = [];
   ['timer-feature-btn', 'random-picker-feature-btn', 'scoreboard-feature-btn', 'more-teaching-tools-btn']
     .forEach((id) => elements[id].addEventListener('click', () => featureClicks.push(id)));

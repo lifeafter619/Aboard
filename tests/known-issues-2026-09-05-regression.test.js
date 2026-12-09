@@ -281,7 +281,7 @@ function testUnresolvedSharedReferenceDegradesToEmptyImage() {
   );
 }
 
-function loadSessionRuntime(localStorage) {
+function loadSessionRuntimes(localStorage) {
   const sandbox = {
     console,
     window: {
@@ -310,16 +310,12 @@ function loadSessionRuntime(localStorage) {
     parseInt,
     parseFloat
   };
-  loadModulesIntoContext(sandbox, ['js/modules/session-runtime.js']);
-  return sandbox.window.AboardSessionRuntime;
+  loadModulesIntoContext(sandbox, ['js/modules/session-runtime.js', 'js/modules/session-persistence-runtime.js']);
+  return sandbox.window;
 }
 
-async function testSessionRestoreRebuildsSharedImagePool() {
-  const localStorage = createStorageStub();
-  const runtime = loadSessionRuntime(localStorage);
-
-  const signature = `8227:${BIG_DATA_URL.slice(0, 64)}:${BIG_DATA_URL.slice(-64)}`;
-  const board = {
+function createRecoveryBoard(record) {
+  return {
     currentPage: 1,
     pages: [null],
     pageBackgrounds: {},
@@ -332,29 +328,7 @@ async function testSessionRestoreRebuildsSharedImagePool() {
     getCacheKeyGroups() {
       return null;
     },
-    storageManager: {
-      async loadSession() {
-        return {
-          id: 'current_session',
-          timestamp: 1000,
-          pages: [],
-          settings: {
-            currentPage: 1,
-            rasterFallbackTrackingVersion: 1,
-            rasterFallbackPages: [],
-            pageBackgrounds: {
-              1: { backgroundPattern: 'image', backgroundImageData: `shared:${signature}` }
-            },
-            sharedPageBackgroundImages: {
-              [signature]: BIG_DATA_URL
-            }
-          }
-        };
-      },
-      async hasSession() {
-        return true;
-      }
-    },
+    storageManager: { async loadSession() { return record; } },
     backgroundManager: createBackgroundManagerStub({ backgroundImageData: null }),
     drawingEngine: {
       setPenSize() {}, setColor() {}, setPenType() {}, setEraserSize() {}, setEraserShape() {},
@@ -363,7 +337,7 @@ async function testSessionRestoreRebuildsSharedImagePool() {
     insertTextManager: null,
     setTool() {},
     updateUploadedImagesButtons() {},
-    async applySerializedPageScenes() {},
+    async applySerializedPageScenes(scenes) { this.pageScenes = scenes; },
     enforcePageBitmapMemoryBudget() {},
     updateUI() {},
     updateZoomUI() {},
@@ -375,7 +349,23 @@ async function testSessionRestoreRebuildsSharedImagePool() {
       this.loadedPage = pageNumber;
     }
   };
+}
 
+async function testSessionRestoreRebuildsSharedImagePool() {
+  const runtime = loadSessionRuntimes(createStorageStub()).AboardSessionRuntime;
+  const signature = `${BIG_DATA_URL.length}:${BIG_DATA_URL.slice(0, 64)}:${BIG_DATA_URL.slice(-64)}`;
+  const board = createRecoveryBoard({
+    id: 'current_session',
+    timestamp: 1000,
+    pages: [],
+    settings: {
+      currentPage: 1,
+      rasterFallbackTrackingVersion: 1,
+      rasterFallbackPages: [],
+      pageBackgrounds: { 1: { backgroundPattern: 'image', backgroundImageData: `shared:${signature}` } },
+      sharedPageBackgroundImages: { [signature]: BIG_DATA_URL }
+    }
+  });
   const restored = await runtime.restoreSession(board);
 
   assert.equal(restored, true, 'the session should restore');
@@ -390,6 +380,40 @@ async function testSessionRestoreRebuildsSharedImagePool() {
     `shared:${signature}`,
     'page entries keep their compact reference in memory'
   );
+}
+
+async function testSyncSnapshotRestoresBackgroundsWithAndWithoutIndexedDb() {
+  const storage = createStorageStub();
+  const { AboardSessionRuntime: reader, AboardSessionPersistenceRuntime: writer } = loadSessionRuntimes(storage);
+  const pagination = loadPaginationRuntime(storage);
+  const source = createPaginationBoard(pagination, storage);
+  const large = 'data:image/png;base64,' + 'C'.repeat(300 * 1024);
+  source.pages.push(null);
+  source.backgroundManager.backgroundImageData = large;
+  source.savePageBackground(2);
+  source.backgroundManager.backgroundImageData = BIG_DATA_URL;
+  assert.ok(writer.saveSessionSnapshotSync(source));
+  const [smallKey, largeKey] = [1, 2].map(page => source.pageBackgrounds[page].backgroundImageData.slice('shared:'.length));
+
+  for (const record of [null, { timestamp: 1, settings: { sharedPageBackgroundImages: { [largeKey]: large } } }]) {
+    const restored = createRecoveryBoard(record);
+    assert.ok(await reader.restoreSession(restored));
+    assert.equal(restored.sharedPageBackgroundImages.get(smallKey), BIG_DATA_URL, 'restore the image carried by the snapshot');
+    assert.equal(restored.sharedPageBackgroundImages.get(largeKey), record ? large : undefined,
+      'oversized images can be recovered from the persisted record');
+    assert.equal(restored.sharedPageBackgroundImages.size, record ? 2 : 1, 'the pool contains only image payloads');
+  }
+}
+
+async function testOlderSnapshotCannotReviveClearedStrokes() {
+  const storage = createStorageStub();
+  const runtime = loadSessionRuntimes(storage).AboardSessionRuntime;
+  const board = createRecoveryBoard({ timestamp: 2000, pagesRaw: [null], settings: { pageScenes: {} } });
+  storage.setItem(board.syncSessionSnapshotKey, JSON.stringify({
+    timestamp: 1000, currentPage: 1, settings: {}, currentPageScene: { strokes: [{ points: [{ x: 1, y: 2 }] }] }
+  }));
+  assert.ok(await runtime.restoreSession(board));
+  assert.deepEqual(Object.keys(board.pageScenes), [], 'a newer empty scene map is authoritative');
 }
 
 function testProjectExportMaterializesSharedReference() {
@@ -814,6 +838,8 @@ async function main() {
   testSharedImagePoolIsPrunedWhenNoLongerReferenced();
   testUnresolvedSharedReferenceDegradesToEmptyImage();
   await testSessionRestoreRebuildsSharedImagePool();
+  await testSyncSnapshotRestoresBackgroundsWithAndWithoutIndexedDb();
+  await testOlderSnapshotCannotReviveClearedStrokes();
   testProjectExportMaterializesSharedReference();
   testRotatedMultiLineStrokeSelectionBoundsIncludeStyleExtent();
   testTextBottomHandleScalesFontSize();

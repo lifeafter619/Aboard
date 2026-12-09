@@ -56,6 +56,7 @@ function createElementStub(initial = {}) {
 
 function createContext() {
   const elements = {
+    'classroom-add-page-action': createElementStub({ id: 'classroom-add-page-action' }),
     'prev-page-btn': createElementStub({
       id: 'prev-page-btn',
       title: '上一页',
@@ -192,8 +193,38 @@ function testSinglePageKeepsNewPageLabelAfterI18nRefresh() {
   assert.equal(elements['next-or-add-page-btn'].ariaLabel, '新建页面');
 }
 
+function testPageLimitKeepsOnlyExistingPagesReachable() {
+  const { context, elements } = createContext();
+  vm.createContext(context);
+  loadRuntime(context, 'js/modules/pagination-runtime.js');
+  const runtime = context.window.AboardPaginationRuntime;
+  const board = {
+    currentPage: 299,
+    pages: Array(300).fill(null),
+    updatePaginationUI() { runtime.updatePaginationUI(this); },
+    canvas: { width: 10, height: 10 },
+    ctx: { getImageData() { assert.fail('a refused page change must not read the canvas'); } }
+  };
+  board.updatePaginationUI();
+  assert.equal(elements['next-or-add-page-btn'].disabled, false, 'the last existing page must remain reachable');
+  assert.equal(elements['classroom-add-page-action'].disabled, true, 'the classroom action always creates a page');
+  board.currentPage = 300;
+  board.updatePaginationUI();
+  assert.equal(elements['next-or-add-page-btn'].disabled, true, 'no page can be added at the cap');
+  runtime.nextPage(board);
+  runtime.nextOrAddPage(board);
+  assert.equal(board.currentPage, 300);
+  assert.equal(board.pages.length, 300);
+  board.pages.pop();
+  board.currentPage = 299;
+  board.updatePaginationUI();
+  assert.equal(elements['classroom-add-page-action'].disabled, false, 'freeing a page slot re-enables the action');
+  assert.equal(elements['next-or-add-page-btn'].disabled, false);
+}
+
 function run() {
   testSinglePageKeepsNewPageLabelAfterI18nRefresh();
+  testPageLimitKeepsOnlyExistingPagesReachable();
   console.log('pagination-page-action-i18n.test: all assertions passed');
 }
 
