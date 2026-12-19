@@ -1017,7 +1017,9 @@ class RandomPickerManager {
 
         const savedConfig = this.loadSavedConfig();
         if (savedConfig) {
-            if (savedConfig.mode !== 'number' && !(Array.isArray(savedConfig.names) && savedConfig.names.length > 0)) {
+            // Only a missing/non-array names field gets the example list;
+            // a saved empty array is the user clearing the list on purpose.
+            if (savedConfig.mode !== 'number' && !Array.isArray(savedConfig.names)) {
                 savedConfig.names = window.i18n.t('randomPicker.defaultNames').split('\n');
             }
             instance.updateConfig(savedConfig);

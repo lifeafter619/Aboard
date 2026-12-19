@@ -2351,13 +2351,26 @@ class DrawingEngine {
     }
     
     isPointNearStroke(x, y, stroke, threshold) {
-        // Check if point is within threshold distance of any segment in the stroke
-        for (let i = 0; i < stroke.points.length - 1; i++) {
-            const p1 = stroke.points[i];
-            const p2 = stroke.points[i + 1];
-            const distance = this.distanceToSegment(x, y, p1.x, p1.y, p2.x, p2.y);
-            if (distance < threshold) {
-                return true;
+        // Measure per drawn segment: breakIndices split the stroke, and the
+        // phantom segment across a break must not register hits. A
+        // single-point segment (a dot) measures point distance, otherwise
+        // dots could never be selected.
+        for (const segment of this.getStrokePointSegments(stroke)) {
+            if (segment.length === 1) {
+                const dx = x - segment[0].x;
+                const dy = y - segment[0].y;
+                if (Math.sqrt(dx * dx + dy * dy) < threshold) {
+                    return true;
+                }
+                continue;
+            }
+            for (let i = 0; i < segment.length - 1; i++) {
+                const p1 = segment[i];
+                const p2 = segment[i + 1];
+                const distance = this.distanceToSegment(x, y, p1.x, p1.y, p2.x, p2.y);
+                if (distance < threshold) {
+                    return true;
+                }
             }
         }
         return false;

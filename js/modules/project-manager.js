@@ -19,6 +19,14 @@ const PROJECT_IMPORT_MAX_STAMPED_IMAGES = 5000;
 const ZIP_LIBRARY_SCRIPT = 'js/libs/fflate.min.js';
 const LEGACY_PROJECT_COMPAT_SCRIPT = 'js/modules/project-legacy-compat.js';
 
+// Imported image payloads must be inline data URLs. Anything else (an
+// https: URL in a crafted package or legacy file) would be loaded by
+// img.src on import: an external request, a tainted canvas, and a way
+// around the package asset size limits.
+function isInlineImageDataUrl(value) {
+    return typeof value === 'string' && /^data:image\//i.test(value);
+}
+
 function safeProjectStorageSetItem(key, value) {
     try {
         localStorage.setItem(key, value);
@@ -105,7 +113,7 @@ function normalizeImportedBackgroundState(backgroundManager, backgroundData) {
             ? Math.min(3, Math.max(0.2, nextBackground.patternDensity))
             : 1,
         imageSize: Number.isFinite(nextBackground.imageSize) && nextBackground.imageSize > 0 ? nextBackground.imageSize : 1,
-        backgroundImageData: typeof nextBackground.backgroundImageData === 'string' && nextBackground.backgroundImageData
+        backgroundImageData: isInlineImageDataUrl(nextBackground.backgroundImageData)
             ? nextBackground.backgroundImageData
             : null,
         coordinateOriginX: Number.isFinite(nextBackground.coordinateOriginX) ? nextBackground.coordinateOriginX : 0,
@@ -625,6 +633,9 @@ class ProjectManager {
             inflated.backgroundImageData = resolveAssetDataUrl(inflated.backgroundImageAsset);
             delete inflated.backgroundImageAsset;
         }
+        if (!isInlineImageDataUrl(inflated.backgroundImageData)) {
+            inflated.backgroundImageData = null;
+        }
         return inflated;
     }
 
@@ -699,7 +710,7 @@ class ProjectManager {
             }
             delete nextImage.src;
             return nextImage;
-        });
+        }).filter((image) => isInlineImageDataUrl(image.imageSrc));
         return inflated;
     }
 
@@ -1227,6 +1238,24 @@ class ProjectManager {
             ...pageSceneNumbers,
             normalizedCurrentPage
         );
+        // Same inline-only rule as package inflate, applied at the shared
+        // entry so legacy imports (raw uploadedImages / sceneState /
+        // pageBackgrounds) cannot smuggle external image URLs either.
+        uploadedImages = (Array.isArray(uploadedImages) ? uploadedImages : [])
+            .filter((image) => isInlineImageDataUrl(image?.data));
+        Object.values(pageBackgrounds || {}).forEach((background) => {
+            if (background && typeof background === 'object'
+                && !isInlineImageDataUrl(background.backgroundImageData)) {
+                background.backgroundImageData = null;
+            }
+        });
+        Object.values(pageScenes || {}).forEach((scene) => {
+            if (scene && Array.isArray(scene.stampedImages)) {
+                scene.stampedImages = scene.stampedImages.filter(
+                    (image) => isInlineImageDataUrl(image?.imageSrc || image?.src)
+                );
+            }
+        });
         this.validateImportedProjectComplexity({
             uploadedImages,
             globalBackground,

@@ -268,8 +268,12 @@ class ShapeDrawingManager {
             this.pendingDraw = false;
         }
         
-        // Draw final shape on main canvas using canvas coordinates
-        if (this.startPoint && this.endPoint) {
+        // Draw final shape on main canvas using canvas coordinates.
+        // Sub-threshold circles/ellipses are not drawn by drawFinalShape;
+        // storing them anyway made them pop into existence on redraw/zoom
+        // (and wrote a phantom history entry), so commit nothing.
+        if (this.startPoint && this.endPoint
+            && !this.isDegenerateShape(this.currentShape, this.startPoint, this.endPoint)) {
             this.drawFinalShape();
 
             const storedStroke = this.createStoredShapeStroke();
@@ -296,6 +300,19 @@ class ShapeDrawingManager {
         window.drawingBoard?.syncVectorPreviewState?.(true);
     }
     
+    // Mirrors the draw-time thresholds in drawCircleWithStyle /
+    // drawEllipseWithStyle, in canvas coordinates (the final-draw space).
+    isDegenerateShape(shapeType, start, end) {
+        if (!start || !end) return true;
+        if (shapeType === 'circle') {
+            return Math.hypot(end.x - start.x, end.y - start.y) < 2;
+        }
+        if (shapeType === 'ellipse') {
+            return Math.abs(end.x - start.x) < 2 && Math.abs(end.y - start.y) < 2;
+        }
+        return false;
+    }
+
     clearPreview() {
         if (!this.previewCanvas || !this.previewCtx) {
             return;
@@ -922,7 +939,12 @@ class ShapeDrawingManager {
 
         const nx = dx / length;
         const ny = dy / length;
-        const arrowSize = stroke.arrowSize || this.arrowSize;
+        // Clamp so the shortened shaft never overshoots the far end on
+        // short arrows (double-headed arrows shorten from both ends).
+        const arrowSize = Math.min(
+            stroke.arrowSize || this.arrowSize,
+            length / (this.ARROW_LINE_OFFSET * (stroke.shapeType === 'doubleArrow' ? 2 : 1))
+        );
         const arrowAngle = this.ARROW_ANGLE;
         const lineOffset = this.ARROW_LINE_OFFSET;
 
@@ -1112,8 +1134,10 @@ class ShapeDrawingManager {
         const dx = edge.x - center.x;
         const dy = edge.y - center.y;
         const radius = Math.sqrt(dx * dx + dy * dy);
-        
-        if (radius < 2) return;
+
+        // Preview runs in screen coords; scale the canvas-space threshold
+        // so preview visibility matches what the final draw will commit.
+        if (radius < 2 * this.getPreviewScaleFactor(isPreview)) return;
         
         switch(this.lineStyle) {
             case 'wavy':
@@ -1229,8 +1253,14 @@ class ShapeDrawingManager {
         const ny = dy / length;
         
         // Use independent arrow size setting
-        // Apply preview scale factor to match what will appear on the final canvas
-        const arrowSize = this.arrowSize * this.getPreviewScaleFactor(isPreview);
+        // Apply preview scale factor to match what will appear on the final canvas.
+        // Clamp against the line length (same coordinate space) so the
+        // shortened shaft never overshoots the far end on short arrows;
+        // double-headed arrows shorten from both ends.
+        const arrowSize = Math.min(
+            this.arrowSize * this.getPreviewScaleFactor(isPreview),
+            length / (this.ARROW_LINE_OFFSET * (isDouble ? 2 : 1))
+        );
         const arrowAngle = this.ARROW_ANGLE;
         const lineOffset = this.ARROW_LINE_OFFSET;
         
@@ -1394,7 +1424,8 @@ class ShapeDrawingManager {
         const radiusX = Math.abs(edge.x - center.x);
         const radiusY = Math.abs(edge.y - center.y);
         
-        if (radiusX < 2 && radiusY < 2) return;
+        const minRadius = 2 * this.getPreviewScaleFactor(isPreview);
+        if (radiusX < minRadius && radiusY < minRadius) return;
         
         switch(this.lineStyle) {
             case 'wavy':

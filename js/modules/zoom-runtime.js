@@ -13,6 +13,12 @@ function setupCanvasZoom() {
         // Ctrl+scroll to zoom canvas towards mouse pointer
         document.addEventListener('wheel', (e) => {
             if (e.ctrlKey || e.metaKey) {
+                // Horizontal-only / zero-delta wheel ticks are not a zoom
+                // gesture; without this they fell into the zoom-out branch.
+                // Return before preventDefault so the event stays untouched.
+                if (e.deltaY === 0) {
+                    return;
+                }
                 // Skip when the user is scrolling inside a visible modal, a form
                 // field, or an editable region — otherwise the canvas hijacks
                 // Ctrl+wheel in places where the browser/app needs it (e.g.

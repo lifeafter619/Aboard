@@ -914,6 +914,15 @@ class TeachingToolsManager {
     }
     
     handleMouseMove(e) {
+        // Released outside the window: the mouseup never arrived, so a
+        // buttonless move ends the gesture instead of ghost-dragging
+        // (which also blocks drawing). Same guard as the scoreboard drag.
+        if ((e.type === 'mousemove' || e.type === 'pointermove')
+            && typeof e.buttons === 'number' && e.buttons === 0
+            && (this.isDragging || this.isRotating || this.isResizing)) {
+            this.handleMouseUp(e);
+            return;
+        }
         // Dragging can work with _draggedTool (any tool being dragged)
         if (this.isDragging && this._draggedTool) {
             const canvasCoords = this.screenToCanvasCoords(e.clientX, e.clientY);
@@ -1182,11 +1191,20 @@ class TeachingToolsManager {
         const setSquare60Size = this.calculateToolSize(this.setSquareImage1, canvasWidth, canvasHeight);
         const setSquare45Size = this.calculateToolSize(this.setSquareImage2, canvasWidth, canvasHeight);
         
+        // Stacked defaults can land partly/wholly outside the canvas
+        // (e.g. the 45-degree square below a 1080p board); clamp every
+        // inserted tool fully inside while keeping the stacking offsets.
+        const clampToolPosition = (tool) => ({
+            ...tool,
+            x: this.clamp(tool.x, 0, Math.max(0, canvasWidth - tool.width)),
+            y: this.clamp(tool.y, 0, Math.max(0, canvasHeight - tool.height))
+        });
+
         // Insert ruler style 1
         for (let i = 0; i < this.ruler1Count; i++) {
             const offsetX = (i - this.ruler1Count / 2) * 50;
             const offsetY = (i - this.ruler1Count / 2) * 30;
-            this.addTool({
+            this.addTool(clampToolPosition({
                 type: 'ruler',
                 variant: 1,
                 x: centerX - ruler1Size.width / 2 + offsetX,
@@ -1195,14 +1213,14 @@ class TeachingToolsManager {
                 height: ruler1Size.height,
                 rotation: 0,
                 image: this.rulerImage1
-            });
+            }));
         }
         
         // Insert ruler style 2
         for (let i = 0; i < this.ruler2Count; i++) {
             const offsetX = (i - this.ruler2Count / 2) * 50;
             const offsetY = (i - this.ruler2Count / 2) * 30;
-            this.addTool({
+            this.addTool(clampToolPosition({
                 type: 'ruler',
                 variant: 2,
                 x: centerX - ruler2Size.width / 2 + offsetX,
@@ -1211,14 +1229,14 @@ class TeachingToolsManager {
                 height: ruler2Size.height,
                 rotation: 0,
                 image: this.rulerImage2
-            });
+            }));
         }
         
         // Insert 60° set squares
         for (let i = 0; i < this.setSquare60Count; i++) {
             const offsetX = (i - this.setSquare60Count / 2) * 50;
             const offsetY = (i - this.setSquare60Count / 2) * 30;
-            this.addTool({
+            this.addTool(clampToolPosition({
                 type: 'setSquare',
                 variant: 60,
                 x: centerX - setSquare60Size.width / 2 + offsetX,
@@ -1227,14 +1245,14 @@ class TeachingToolsManager {
                 height: setSquare60Size.height,
                 rotation: 0,
                 image: this.setSquareImage1
-            });
+            }));
         }
         
         // Insert 45° set squares
         for (let i = 0; i < this.setSquare45Count; i++) {
             const offsetX = (i - this.setSquare45Count / 2) * 50;
             const offsetY = (i - this.setSquare45Count / 2) * 30;
-            this.addTool({
+            this.addTool(clampToolPosition({
                 type: 'setSquare',
                 variant: 45,
                 x: centerX - setSquare45Size.width / 2 + offsetX,
@@ -1243,7 +1261,7 @@ class TeachingToolsManager {
                 height: setSquare45Size.height,
                 rotation: 0,
                 image: this.setSquareImage2
-            });
+            }));
         }
         
         this.redrawTools();
@@ -1325,11 +1343,13 @@ class TeachingToolsManager {
         `;
         overlay.appendChild(deleteBtn);
         
-        this.updateToolOverlay(tool, overlay);
-        this.setupToolOverlayEvents(tool, overlay);
-        
+        // Attach first: updateToolOverlay reads offsetWidth/Height for the
+        // control layout, which are 0 on a detached node and pinned the
+        // rotate handle to the left edge.
         document.body.appendChild(overlay);
         tool.overlay = overlay;
+        this.updateToolOverlay(tool, overlay);
+        this.setupToolOverlayEvents(tool, overlay);
     }
 
     clamp(value, min, max) {

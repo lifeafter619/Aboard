@@ -67,7 +67,8 @@ const CORE_TESTS = [
   'tests/active-control-aria.test.js',
   'tests/classroom-mode-ux.test.js',
   'tests/classroom-mode-runtime.test.js',
-  'tests/main-startup-storage-resilience.test.js'
+  'tests/main-startup-storage-resilience.test.js',
+  'tests/audit-2026-12-19-regression.test.js'
 ];
 
 const FULL_TESTS = [
@@ -182,7 +183,8 @@ const FULL_TESTS = [
   'tests/teaching-tools-modal-ux.test.js',
   'tests/shape-drawing-lazy-preview.test.js',
   'tests/drawing-live-preview-lazy.test.js',
-  'tests/main-startup-storage-resilience.test.js'
+  'tests/main-startup-storage-resilience.test.js',
+  'tests/audit-2026-12-19-regression.test.js'
 ];
 
 const SMOKE_TESTS = [
