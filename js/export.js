@@ -892,8 +892,9 @@ class ExportManager {
                 else reject(new Error('Failed to encode exported page image.'));
             }, mimeType, format === 'jpeg' ? quality : undefined);
         });
+        const safeFilename = String(filename || 'aboard-export').replace(/[\\/:*?"<>|]/g, '-');
         return {
-            filename: `${filename}.${format}`,
+            filename: `${safeFilename}.${format}`,
             bytes: new Uint8Array(await blob.arrayBuffer())
         };
     }
@@ -914,7 +915,11 @@ class ExportManager {
         const zipLibrary = await projectManager.ensureZipLibrary();
         const entries = {};
         files.forEach(file => {
-            entries[file.filename] = file.bytes;
+            // Entry names become paths on extraction; never let a crafted
+            // base name smuggle ../ traversal segments into the archive.
+            const safeEntryName = String(file.filename || 'aboard-export.png')
+                .replace(/[\\/:*?"<>|]/g, '-');
+            entries[safeEntryName] = file.bytes;
         });
         const zipBytes = zipLibrary.zipSync(entries, { level: 6 });
         const safeFilename = String(baseFilename || 'aboard-export').replace(/[\\/:*?"<>|]/g, '-');

@@ -2217,7 +2217,10 @@ class BackgroundManager {
             normalized = normalized.replace(/^y\s*=\s*/i, '');
         }
 
-        return normalized.trim();
+        // Cap length at the single normalization choke point: an imported
+        // mega-expression would otherwise be re-evaluated at every sample
+        // point on every redraw and persisted as-is.
+        return normalized.trim().slice(0, 512);
     }
 
     normalizePlotToken(token) {

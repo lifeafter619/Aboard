@@ -154,7 +154,7 @@ class InsertTextManager {
         }
 
         try {
-            const fontFace = new FontFace(name, `url(${data})`);
+            const fontFace = new FontFace(name, `url("${String(data).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`);
             return fontFace.load().then(loadedFace => {
                 fontSet.add(loadedFace);
                 return loadedFace;

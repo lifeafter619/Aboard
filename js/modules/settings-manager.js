@@ -152,9 +152,14 @@ function isPlainObject(value) {
 }
 
 function isValidCustomFont(font) {
+    // Uploads are FileReader data URLs. Requiring an inline base64 payload
+    // stops a crafted config import from persisting an external font URL
+    // that would be fetched on every startup.
     return isPlainObject(font)
         && typeof font.name === 'string' && Boolean(font.name.trim())
-        && typeof font.data === 'string' && Boolean(font.data.trim())
+        && typeof font.data === 'string'
+        && font.data.startsWith('data:')
+        && font.data.includes(';base64,')
         && font.data.length <= 3 * 1024 * 1024;
 }
 
@@ -407,7 +412,7 @@ class SettingsManager {
         }
 
         try {
-            const fontFace = new FontFace(name, `url(${data})`);
+            const fontFace = new FontFace(name, `url("${String(data).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`);
             return fontFace.load().then(loadedFace => {
                 fontSet.add(loadedFace);
                 return loadedFace;
