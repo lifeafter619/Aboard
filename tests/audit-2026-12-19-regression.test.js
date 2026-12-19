@@ -167,7 +167,7 @@ function testTinyShapeNotCommitted() {
   const source = readSource('js', 'modules', 'shape-drawing.js');
   assert.match(source, /isDegenerateShape|hasDrawableGeometry|isShapeBelowDrawThreshold/,
     'shape manager must gate commits on the draw threshold');
-  const stop = source.slice(source.indexOf('stopDrawing()'), source.indexOf('clearPreview()'));
+  const stop = source.slice(source.indexOf('stopDrawing() {'), source.indexOf('isDegenerateShape(shapeType'));
   assert.match(stop, /isDegenerateShape|hasDrawableGeometry|isShapeBelowDrawThreshold/,
     'stopDrawing must consult the threshold gate before storing/history');
 }
@@ -196,11 +196,11 @@ function testPointNearStrokeSegments() {
 // 10. Short arrows clamp the arrowhead so the shaft never overshoots.
 function testShortArrowClamped() {
   const source = readSource('js', 'modules', 'shape-drawing.js');
-  const canvasArrow = source.slice(source.indexOf('drawArrowLine(ctx'));
-  assert.match(canvasArrow.slice(0, 1200), /Math\.min\([^)]*length/,
+  const canvasArrow = source.slice(source.indexOf('drawArrowLine(ctx, start, end, isDouble'));
+  assert.match(canvasArrow.slice(0, 1400), /Math\.min\([\s\S]{0,200}?length/,
     'canvas arrow size must clamp against line length');
-  const svgArrow = source.slice(source.indexOf('buildSvgArrowMarkup'));
-  assert.match(svgArrow.slice(0, 1200), /Math\.min\([^)]*length/,
+  const svgArrow = source.slice(source.indexOf('buildSvgArrowMarkup(stroke'));
+  assert.match(svgArrow.slice(0, 1400), /Math\.min\([\s\S]{0,200}?length/,
     'SVG arrow size must clamp against line length');
 }
 

@@ -62,12 +62,22 @@ class HistoryManager {
 
         const images = Array.isArray(sceneState.stampedImages) ? sceneState.stampedImages : [];
         for (const image of images) {
-            const source = typeof image?.dataUrl === 'string'
-                ? image.dataUrl
-                : (typeof image?.src === 'string' ? image.src : '');
+            // Production stamped images carry the payload in imageSrc;
+            // dataUrl/src are legacy spellings kept for old scenes.
+            const source = typeof image?.imageSrc === 'string'
+                ? image.imageSrc
+                : (typeof image?.dataUrl === 'string'
+                    ? image.dataUrl
+                    : (typeof image?.src === 'string' ? image.src : ''));
             // Data URLs are base64 text held in memory; the decoded bitmap the
             // browser keeps alongside it is larger still, so count both.
             bytes += 256 + source.length * 2 + (source.startsWith('data:') ? source.length : 0);
+            const naturalWidth = image?.imageElement?.naturalWidth;
+            const naturalHeight = image?.imageElement?.naturalHeight;
+            if (Number.isFinite(naturalWidth) && Number.isFinite(naturalHeight)
+                && naturalWidth > 0 && naturalHeight > 0) {
+                bytes += naturalWidth * naturalHeight * 4;
+            }
         }
 
         const groups = Array.isArray(sceneState.objectGroups) ? sceneState.objectGroups : [];
