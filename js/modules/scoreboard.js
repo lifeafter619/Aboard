@@ -346,7 +346,9 @@ class ScoreboardInstance {
                 this.saveState();
             });
             nameEl.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
+                // Enter that confirms an IME composition candidate must not
+                // blur/save the half-composed team name.
+                if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     e.target.blur();
                 }

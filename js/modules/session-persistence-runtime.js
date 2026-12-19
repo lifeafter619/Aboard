@@ -423,6 +423,11 @@ function isRecoveryFlowBlockingSaves(board) {
 }
 
 function saveSessionSnapshotSync() {
+        // Same guard as saveSession: closing the tab mid-clear must not
+        // write the about-to-be-cleared state back into the snapshot.
+        if (this.isClearingLocalData) {
+            return null;
+        }
         if (!isSessionWriteAllowed(this)) {
             return null;
         }

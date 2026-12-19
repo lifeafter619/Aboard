@@ -93,8 +93,14 @@ class TimeDisplayManager {
         this.fullscreenBgColor = safeTimeDisplayStorageGetItem('timeDisplayFullscreenBgColor') || '#000000';
         this.fullscreenOpacity = Number.isNaN(storedFullscreenOpacity) ? 95 : Math.max(0, Math.min(100, storedFullscreenOpacity));
 
-        // Get user's current timezone by default, or use saved value
-        this.timezone = safeTimeDisplayStorageGetItem('timeDisplayTimezone') || Intl.DateTimeFormat().resolvedOptions().timeZone;
+        // Get user's current timezone by default, or use saved value.
+        // A previously persisted empty/invalid value (settings select had
+        // no matching option for the system zone) must not stick: every
+        // format call would throw RangeError once a second.
+        this.timezone = this.normalizeTimezone(
+            safeTimeDisplayStorageGetItem('timeDisplayTimezone'),
+            Intl.DateTimeFormat().resolvedOptions().timeZone
+        );
         
         // Click detection settings
         this.clickTimeout = null;
@@ -380,7 +386,35 @@ class TimeDisplayManager {
         }
     }
     
+    isValidTimezone(timezone) {
+        if (typeof timezone !== 'string' || !timezone.trim()) {
+            return false;
+        }
+        try {
+            Intl.DateTimeFormat(undefined, { timeZone: timezone });
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    normalizeTimezone(timezone, fallback) {
+        if (this.isValidTimezone(timezone)) {
+            return timezone;
+        }
+        if (this.isValidTimezone(fallback)) {
+            return fallback;
+        }
+        return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    }
+
     setTimezone(timezone) {
+        // Ignore empty/invalid values (e.g. the settings select has no
+        // option for the current zone and reports ''): keep the current
+        // zone instead of persisting a value that throws on every tick.
+        if (!this.isValidTimezone(timezone)) {
+            return;
+        }
         this.timezone = timezone;
         safeTimeDisplayStorageSetItem('timeDisplayTimezone', timezone);
         if (this.enabled) {
