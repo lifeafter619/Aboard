@@ -63,7 +63,12 @@ const LONG_LIVED_EXTENSIONS = new Set([
     '.otf'
 ]);
 
-function getCacheControl(ext) {
+function getCacheControl(ext, reqPath) {
+    // The service worker script must revalidate on every load: an hour of
+    // HTTP cache here delays SW update checks (and thus app updates).
+    if (reqPath === '/sw.js') {
+        return 'no-cache';
+    }
     return LONG_LIVED_EXTENSIONS.has(ext) ? 'public, max-age=3600' : 'no-cache';
 }
 
@@ -306,7 +311,7 @@ function serveStatic(req, reqPath, res) {
     statForCaching(filePath, (statErr, stats) => {
         const hasFileStats = Boolean(!statErr && stats && typeof stats.isDirectory === 'function' && !stats.isDirectory());
         const cacheHeaders = {
-            'Cache-Control': getCacheControl(ext)
+            'Cache-Control': getCacheControl(ext, safePath)
         };
         if (hasFileStats) {
             cacheHeaders['Last-Modified'] = stats.mtime.toUTCString();
